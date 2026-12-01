@@ -118,9 +118,9 @@ tr.today td{color:var(--red);font-weight:700}
 .turn b{font:800 22px Manrope,system-ui,sans-serif;color:var(--ink)}
 .chv{font:700 34px/1 Manrope,system-ui,sans-serif;color:var(--line);transition:color .2s}
 .turn.red b,.turn.red .chv.on{color:#d0342c}.turn.green b{color:#1f9d55}
-#rug,#kaaba{transition:transform .18s linear}
+#rug,#kaaba{will-change:transform}
 #rugFill,#rugIn,#rugArch,#rugFr{transition:fill .25s,stroke .25s}
-@media(prefers-reduced-motion:reduce){#rug,#kaaba{transition:none}}
+
 .big{font:600 clamp(40px,10vw,60px)/1 Fraunces,Georgia,serif;margin:6px 0 0;text-align:center}
 .cap{text-align:center;color:var(--mute);margin:4px 0 0}
 .box{border:1.5px solid var(--line);border-radius:16px;padding:14px 16px;margin:12px 0}
@@ -375,7 +375,7 @@ function renderKible(now){
   const st=sunQiblaTimes(city,ymd(now,city.tz),q);
   $('sunTimes').innerHTML=`<b>Bugünün kıble saatleri</b>`+(st.face?`<p><b>${hm(st.face,city.tz)}</b> — güneş tam kıble yönünde olur; güneşe dönen kıbleye dönmüş olur.</p>`:'')+(st.shadow?`<p><b>${hm(st.shadow,city.tz)}</b> — dik duran bir çubuğun gölgesi kıbleyi gösterir.</p>`:'')+(!st.face&&!st.shadow?'<p>Bugün güneş kıble hizasına gelmiyor; yukarıdaki açıyı kullan.</p>':'');
 }
-let wasOk=false,rugAng=null,dialBuilt=false;
+let wasOk=false,dialBuilt=false;
 function buildDial(){
   // rug pattern: fringes at both ends, a row of small diamonds along the border, a mihrab niche at the qibla end
   let fr='',dm='';
@@ -400,22 +400,42 @@ function buildDial(){
   </g>`;
   dialBuilt=true;
 }
-function drawDial(q,s){
-  if(!dialBuilt)buildDial();
-  const live=heading!=null,diff=live?((q-heading+540)%360)-180:q,ok=live&&Math.abs(diff)<=5;
-  // keep the angle continuous so the rug never spins the long way round
-  if(rugAng==null)rugAng=diff;else{let d=diff-rugAng;d=((d+540)%360)-180;rugAng+=d}
-  $('rug').style.transform=`rotate(${rugAng}deg)`;$('kaaba').style.transform=`rotate(${rugAng}deg)`;
-  $('kIcon').setAttribute('transform',`rotate(${-rugAng} 150 -12)`);
+// Smooth, cheap compass drawing: sensor events only set a target; one animation frame loop eases toward it
+// and touches the text only when something visible changes.
+let shown=null,target=null,raf=0,lastState='';
+const wrap=d=>((d+540)%360)-180;
+function paint(){
+  raf=0;if(target==null)return;
+  if(shown==null)shown=target;else shown+=wrap(target-shown)*0.22;
+  if(Math.abs(wrap(target-shown))<0.05)shown=target;
+  const tr=`rotate(${shown.toFixed(2)}deg)`;$('rug').style.transform=tr;$('kaaba').style.transform=tr;
+  $('kIcon').setAttribute('transform',`rotate(${(-shown).toFixed(2)} 150 -12)`);
+  status();
+  if(shown!==target&&!document.hidden&&view==='kible')raf=requestAnimationFrame(paint);
+}
+function status(){
+  const live=heading!=null,diff=live?wrap(shown):shown;
+  // hysteresis: turn green within 5°, back to red only past 8°, so jitter doesn't flicker the colour
+  const ok=live&&(wasOk?Math.abs(diff)<=8:Math.abs(diff)<=5);
+  const st=[live,ok,live&&!ok?(diff>0?'r':'l'):'',live&&!ok?Math.round(Math.abs(diff)):''].join('|');
+  if(st===lastState)return;lastState=st;
   const col=!live?'#1d6f4f':ok?'#1f9d55':'#d0342c';
   ['rugFill','rugIn','rugArch'].forEach(id=>$(id).setAttribute('fill',col));$('rugFr').setAttribute('stroke',col);
   $('northTxt').style.display=live?'none':'';
-  const t=$('turn');t.className='turn'+(live?(ok?' green':' red'):'');
+  $('turn').className='turn'+(live?(ok?' green':' red'):'');
   $('chL').classList.toggle('on',live&&!ok&&diff<0);$('chR').classList.toggle('on',live&&!ok&&diff>0);
   $('chL').style.visibility=$('chR').style.visibility=live&&!ok?'visible':'hidden';
   $('turnTxt').textContent=!live?'Kâbe yönü':ok?'Kıbleye döndünüz':diff>0?'Sağa dönün':'Sola dönün';
   if(live){$('qCap').innerHTML=ok?`<b style="color:#1f9d55">Telefonun üst kenarı kıbleyi gösteriyor</b>`:`${Math.round(Math.abs(diff))}° ${diff>0?'sağa':'sola'} · Kâbe simgesi kıble tarafında`;
-    if(ok&&!wasOk)try{navigator.vibrate&&navigator.vibrate(40)}catch(_){}wasOk=ok}
+    if(ok&&!wasOk)try{navigator.vibrate&&navigator.vibrate(40)}catch(_){}}
+  wasOk=ok;
+}
+function drawDial(q){
+  if(!dialBuilt)buildDial();
+  const want=heading==null?q:wrap(q-heading);
+  // keep the target continuous with what is on screen so the rug never spins the long way round
+  target=shown==null?want:shown+wrap(want-shown);
+  if(!raf)raf=requestAnimationFrame(paint);
 }
 let compassOn=false;
 async function startCompass(fromTap){
