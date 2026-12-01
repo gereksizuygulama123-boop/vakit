@@ -280,7 +280,16 @@ function tzOff(tz,d){const p={};for(const x of new Intl.DateTimeFormat('en-US',{
 const hoursOf=(d,tz)=>{const [h,m]=hm(d,tz).split(':').map(Number);return h+m/60};
 const longDate=(p,tz)=>fmt('UTC',{day:'numeric',month:'long',weekday:'long'}).format(new Date(Date.UTC(p[0],p[1]-1,p[2],12)));
 const shortDate=p=>fmt('UTC',{day:'numeric',month:'short',weekday:'short'}).format(new Date(Date.UTC(p[0],p[1]-1,p[2],12)));
-function hijri(d,tz){try{return new Intl.DateTimeFormat('tr-TR-u-ca-islamic-umalqura',{timeZone:tz,day:'numeric',month:'long',year:'numeric'}).format(d)}catch(_){return ''}}
+const HICRI_AY=['Muharrem','Safer','Rebiülevvel','Rebiülahir','Cemaziyelevvel','Cemaziyelahir','Recep','Şaban','Ramazan','Şevval','Zilkade','Zilhicce'];
+function hijri(d,tz){try{
+  const f=new Intl.DateTimeFormat('en-u-ca-islamic-umalqura-nu-latn',{timeZone:tz,day:'numeric',month:'numeric',year:'numeric'});
+  const c=f.resolvedOptions().calendar||'';
+  if(c.indexOf('islamic')!==0)return '';
+  const o={};for(const x of f.formatToParts(d))o[x.type]=x.value;
+  const g=+o.day,a=+o.month,y=parseInt(o.year,10);
+  if(!g||!a||a>12||!y)return '';
+  return g+' '+HICRI_AY[a-1]+' '+y;
+}catch(_){return ''}}
 const durTxt=ms=>{const s=Math.max(0,Math.floor(ms/1000)),h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return (h?h+' sa ':'')+(h||m?m+' dk ':'')+x+' sn'};
 const relTxt=ms=>{const m=Math.round(Math.abs(ms)/6e4),h=Math.floor(m/60),r=m%60,t=(h?h+' sa ':'')+(r||!h?r+' dk':'');return ms>0?t.trim()+' sonra':t.trim()+' önce'};
 
